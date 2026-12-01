@@ -2214,3 +2214,88 @@ import something from 'foo.css' assert { type: 'css' }
           (property_identifier)
           (string
             (string_fragment)))))))
+
+==================================
+Import types in compound types
+==================================
+
+type A = import('x').Node[];
+type B = string | import('x').T<string>;
+type C = (c: C) => import('x').Node;
+type D = keyof import('x').T;
+
+---
+
+(program
+  (type_alias_declaration
+    (type_identifier)
+    (array_type
+      (member_expression
+        (call_expression
+          (import)
+          (arguments
+            (string
+              (string_fragment))))
+        (property_identifier))))
+  (type_alias_declaration
+    (type_identifier)
+    (union_type
+      (predefined_type)
+      (generic_type
+        (member_expression
+          (call_expression
+            (import)
+            (arguments
+              (string
+                (string_fragment))))
+          (property_identifier))
+        (type_arguments
+          (predefined_type)))))
+  (type_alias_declaration
+    (type_identifier)
+    (function_type
+      (formal_parameters
+        (required_parameter
+          (identifier)
+          (type_annotation
+            (type_identifier))))
+      (member_expression
+        (call_expression
+          (import)
+          (arguments
+            (string
+              (string_fragment))))
+        (property_identifier))))
+  (type_alias_declaration
+    (type_identifier)
+    (index_type_query
+      (member_expression
+        (call_expression
+          (import)
+          (arguments
+            (string
+              (string_fragment))))
+        (property_identifier)))))
+
+==================================
+Typeof import types as call type arguments
+==================================
+
+const a = importOriginal<typeof import('vscode')>();
+
+---
+
+(program
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (call_expression
+        (identifier)
+        (type_arguments
+          (type_query
+            (call_expression
+              (import)
+              (arguments
+                (string
+                  (string_fragment))))))
+        (arguments)))))

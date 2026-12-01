@@ -138,10 +138,9 @@ module.exports = function defineGrammar(dialect) {
           seq($.accessibility_modifier, optional('declare')),
         )),
         choice(
-          seq(optional('static'), optional($.override_modifier), optional('readonly')),
-          seq(optional('abstract'), optional('readonly')),
+          seq(optional('static'), optional($.override_modifier), optional(choice('readonly', 'accessor'))),
+          seq(optional('abstract'), optional($.override_modifier), optional(choice('readonly', 'accessor'))),
           seq(optional('readonly'), optional('abstract')),
-          optional('accessor'),
         ),
         field('name', $._property_name),
         optional(choice('?', '!')),
@@ -286,6 +285,35 @@ module.exports = function defineGrammar(dialect) {
             field('alias', $._import_identifier),
           ),
         ),
+      ),
+
+      // A `&` that does not start a character reference (e.g. `"E&xit"`) is plain text.
+      _jsx_string: $ => choice(
+        seq(
+          '"',
+          repeat(choice(
+            alias($.unescaped_double_jsx_string_fragment, $.string_fragment),
+            $.html_character_reference,
+            alias(token.immediate('&'), $.string_fragment),
+          )),
+          '"',
+        ),
+        seq(
+          '\'',
+          repeat(choice(
+            alias($.unescaped_single_jsx_string_fragment, $.string_fragment),
+            $.html_character_reference,
+            alias(token.immediate('&'), $.string_fragment),
+          )),
+          '\'',
+        ),
+      ),
+
+      // `abstract` is a modifier, but it is also a valid property name:
+      // `{ abstract: number }`, `interface I { abstract(): void }`.
+      _property_name: ($, previous) => choice(
+        previous,
+        alias('abstract', $.property_identifier),
       ),
 
       import_attribute: $ => seq(choice('with', 'assert'), $.object),
@@ -760,8 +788,6 @@ module.exports = function defineGrammar(dialect) {
         $.readonly_type,
         $.constructor_type,
         $.infer_type,
-        prec(-1, alias($._type_query_member_expression_in_type_annotation, $.member_expression)),
-        prec(-1, alias($._type_query_call_expression_in_type_annotation, $.call_expression)),
       ),
 
       tuple_parameter: $ => seq(
@@ -816,6 +842,9 @@ module.exports = function defineGrammar(dialect) {
         $.intersection_type,
         $.union_type,
         'const',
+        // Import types: `import('x')`, `import('x').A.B`
+        prec(-1, alias($._type_query_member_expression_in_type_annotation, $.member_expression)),
+        prec(-1, alias($._type_query_call_expression_in_type_annotation, $.call_expression)),
       ),
 
       template_type: $ => seq('${', choice($.primary_type, $.infer_type), '}'),
@@ -852,6 +881,8 @@ module.exports = function defineGrammar(dialect) {
         field('name', choice(
           $._type_identifier,
           $.nested_type_identifier,
+          // `import('x').T<U>`
+          alias($._type_query_member_expression_in_type_annotation, $.member_expression),
         )),
         field('type_arguments', $.type_arguments),
       )),
@@ -901,7 +932,7 @@ module.exports = function defineGrammar(dialect) {
         optional('?.'),
         '[', field('index', choice($.predefined_type, $.string, $.number)), ']',
       ),
-      _type_query_call_expression: $ => seq(
+      _type_query_call_expression: $ => prec('member', seq(
         field('function', choice(
           $.import,
           $.identifier,
@@ -909,7 +940,7 @@ module.exports = function defineGrammar(dialect) {
           alias($._type_query_subscript_expression, $.subscript_expression),
         )),
         field('arguments', $.arguments),
-      ),
+      )),
       _type_query_instantiation_expression: $ => seq(
         field('function', choice(
           $.import,
@@ -1126,6 +1157,7 @@ module.exports = function defineGrammar(dialect) {
         'object',
         'new',
         'readonly',
+        'accessor',
         previous,
       ),
     },

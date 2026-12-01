@@ -273,6 +273,34 @@ static bool scan_closing_comment(TSLexer *lexer) {
     return true;
 }
 
+// Called after a `&`. Returns true if the following characters complete an HTML character
+// reference, matching /&(#([xX][0-9a-fA-F]{1,6}|[0-9]{1,5})|[A-Za-z]{1,30});/.
+static bool scan_html_character_reference_rest(TSLexer *lexer) {
+    unsigned count = 0;
+    if (lexer->lookahead == '#') {
+        advance(lexer);
+        if (lexer->lookahead == 'x' || lexer->lookahead == 'X') {
+            advance(lexer);
+            while (count < 6 && iswxdigit(lexer->lookahead)) {
+                advance(lexer);
+                count++;
+            }
+        } else {
+            while (count < 5 && iswdigit(lexer->lookahead)) {
+                advance(lexer);
+                count++;
+            }
+        }
+    } else {
+        while (count < 30 && ((lexer->lookahead >= 'a' && lexer->lookahead <= 'z') ||
+                              (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z'))) {
+            advance(lexer);
+            count++;
+        }
+    }
+    return count > 0 && lexer->lookahead == ';';
+}
+
 static bool scan_jsx_text(TSLexer *lexer) {
     // saw_text will be true if we see any non-whitespace content, or any whitespace content that is not a newline and
     // does not immediately follow a newline.
@@ -281,8 +309,27 @@ static bool scan_jsx_text(TSLexer *lexer) {
     // immediately follows a newline.
     bool at_newline = false;
 
-    while (lexer->lookahead != 0 && lexer->lookahead != '<' && lexer->lookahead != '>' && lexer->lookahead != '{' &&
-           lexer->lookahead != '}' && lexer->lookahead != '&') {
+    for (;;) {
+        // The token always ends before the current lookahead character.
+        lexer->mark_end(lexer);
+
+        if (lexer->lookahead == 0 || lexer->lookahead == '<' || lexer->lookahead == '>' || lexer->lookahead == '{' ||
+            lexer->lookahead == '}') {
+            break;
+        }
+
+        if (lexer->lookahead == '&') {
+            // Stop before a character reference such as `&amp;` so that it is lexed as an
+            // `html_character_reference`. A bare `&` (e.g. `Tom & Jerry`) is ordinary text.
+            advance(lexer);
+            if (scan_html_character_reference_rest(lexer)) {
+                break;
+            }
+            at_newline = false;
+            saw_text = true;
+            continue;
+        }
+
         bool is_wspace = iswspace(lexer->lookahead);
         if (lexer->lookahead == '\n') {
             at_newline = true;

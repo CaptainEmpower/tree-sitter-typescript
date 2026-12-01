@@ -1655,3 +1655,71 @@ export import defer = Foo;
     (import_alias
       (identifier)
       (identifier))))
+
+==================================
+Abstract as a property name
+==================================
+
+type O = { abstract: Set<string> };
+interface I { abstract(): void }
+class C { abstract = 1 }
+
+---
+
+(program
+  (type_alias_declaration
+    (type_identifier)
+    (object_type
+      (property_signature
+        (property_identifier)
+        (type_annotation
+          (generic_type
+            (type_identifier)
+            (type_arguments
+              (predefined_type)))))))
+  (interface_declaration
+    (type_identifier)
+    (interface_body
+      (method_signature
+        (property_identifier)
+        (formal_parameters)
+        (type_annotation
+          (predefined_type)))))
+  (class_declaration
+    (type_identifier)
+    (class_body
+      (public_field_definition
+        (property_identifier)
+        (number)))))
+
+==================================
+Auto-accessors with other modifiers
+==================================
+
+abstract class A {
+  static accessor a = 1;
+  abstract accessor b: number;
+  override accessor c = 1;
+  accessor = 2;
+}
+
+---
+
+(program
+  (abstract_class_declaration
+    (type_identifier)
+    (class_body
+      (public_field_definition
+        (property_identifier)
+        (number))
+      (public_field_definition
+        (property_identifier)
+        (type_annotation
+          (predefined_type)))
+      (public_field_definition
+        (override_modifier)
+        (property_identifier)
+        (number))
+      (public_field_definition
+        (property_identifier)
+        (number)))))

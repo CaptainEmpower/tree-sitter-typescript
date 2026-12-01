@@ -424,3 +424,29 @@ a ? function(){ return true } : b;
           (return_statement
             (true))))
       (identifier))))
+
+==================================
+JSX text and attributes with bare ampersands
+:language(tsx)
+==================================
+
+<p title="E&xit">Tom & Jerry &amp; friends</p>;
+
+---
+
+(program
+  (expression_statement
+    (jsx_element
+      (jsx_opening_element
+        (identifier)
+        (jsx_attribute
+          (property_identifier)
+          (string
+            (string_fragment)
+            (string_fragment)
+            (string_fragment))))
+      (jsx_text)
+      (html_character_reference)
+      (jsx_text)
+      (jsx_closing_element
+        (identifier)))))
