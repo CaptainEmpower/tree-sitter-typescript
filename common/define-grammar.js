@@ -540,7 +540,7 @@ module.exports = function defineGrammar(dialect) {
       ),
 
       import_require_clause: $ => seq(
-        $.identifier,
+        choice($.identifier, alias('defer', $.identifier)),
         '=',
         'require',
         '(',
@@ -620,7 +620,7 @@ module.exports = function defineGrammar(dialect) {
 
       import_alias: $ => seq(
         'import',
-        $.identifier,
+        choice($.identifier, alias('defer', $.identifier)),
         '=',
         choice($.identifier, $.nested_identifier),
         $._semicolon,

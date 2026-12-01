@@ -1629,3 +1629,29 @@ declare module "some-module" {
             (formal_parameters)
             (type_annotation
               (predefined_type))))))))
+
+==================================
+Defer as an import-equals binding name
+==================================
+
+import defer = require("./a");
+import defer = Foo.Bar;
+export import defer = Foo;
+
+---
+
+(program
+  (import_statement
+    (import_require_clause
+      (identifier)
+      (string
+        (string_fragment))))
+  (import_alias
+    (identifier)
+    (nested_identifier
+      (identifier)
+      (property_identifier)))
+  (export_statement
+    (import_alias
+      (identifier)
+      (identifier))))
