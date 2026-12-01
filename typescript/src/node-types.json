@@ -2000,7 +2000,7 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": false,
       "types": [
         {
@@ -2013,6 +2013,10 @@
         },
         {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "import_attribute",
           "named": true
         },
         {
@@ -2692,6 +2696,10 @@
         "required": true,
         "types": [
           {
+            "type": "member_expression",
+            "named": true
+          },
+          {
             "type": "nested_type_identifier",
             "named": true
           },
@@ -2916,6 +2924,10 @@
         },
         {
           "type": "import_require_clause",
+          "named": true
+        },
+        {
+          "type": "namespace_import",
           "named": true
         }
       ]
@@ -5694,6 +5706,10 @@
   },
   {
     "type": "default",
+    "named": false
+  },
+  {
+    "type": "defer",
     "named": false
   },
   {

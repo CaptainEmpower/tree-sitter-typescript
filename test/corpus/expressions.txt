@@ -424,3 +424,82 @@ a ? function(){ return true } : b;
           (return_statement
             (true))))
       (identifier))))
+
+==================================
+JSX text and attributes with bare ampersands
+:language(tsx)
+==================================
+
+<p title="E&xit">Tom & Jerry &amp; friends</p>;
+
+---
+
+(program
+  (expression_statement
+    (jsx_element
+      (jsx_opening_element
+        (identifier)
+        (jsx_attribute
+          (property_identifier)
+          (string
+            (string_fragment)
+            (string_fragment)
+            (string_fragment))))
+      (jsx_text)
+      (html_character_reference)
+      (jsx_text)
+      (jsx_closing_element
+        (identifier)))))
+
+==================================
+Unique as an identifier
+==================================
+
+for (let i = 1; i < unique.length; i++) {}
+declare const s: unique symbol;
+
+---
+
+(program
+  (for_statement
+    (lexical_declaration
+      (variable_declarator
+        (identifier)
+        (number)))
+    (binary_expression
+      (identifier)
+      (member_expression
+        (identifier)
+        (property_identifier)))
+    (update_expression
+      (identifier))
+    (statement_block))
+  (ambient_declaration
+    (lexical_declaration
+      (variable_declarator
+        (identifier)
+        (type_annotation
+          (predefined_type))))))
+
+==================================
+Invalid escapes in tagged templates
+==================================
+
+String.raw`C:\src\unregistered\x\u0041`;
+
+---
+
+(program
+  (expression_statement
+    (call_expression
+      (member_expression
+        (identifier)
+        (property_identifier))
+      (template_string
+        (string_fragment)
+        (escape_sequence)
+        (string_fragment)
+        (escape_sequence)
+        (string_fragment)
+        (escape_sequence)
+        (escape_sequence)))))

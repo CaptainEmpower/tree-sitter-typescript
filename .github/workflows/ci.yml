@@ -59,3 +59,5 @@ jobs:
             !examples/redux/src/types/store.ts
             !examples/vscode/src/bootstrap-window.ts
             !examples/vscode/extensions/vscode-colorize-perf-tests/test/colorize-fixtures/test-checker.ts
+            !examples/vscode/extensions/copilot/src/extension/prompts/node/test/fixtures/**
+            !examples/vscode/extensions/copilot/src/extension/typescriptContext/serverPlugin/fixtures/**

@@ -101,6 +101,7 @@ module.exports = function defineGrammar(dialect) {
       [$.pattern, $.primary_type],
 
       [$.optional_tuple_parameter, $.primary_type],
+      [$.optional_tuple_parameter, $.predefined_type],
       [$.rest_pattern, $.primary_type, $.primary_expression],
 
       [$.object, $.object_type],
@@ -141,10 +142,9 @@ module.exports = function defineGrammar(dialect) {
           seq($.accessibility_modifier, optional('declare')),
         )),
         choice(
-          seq(optional('static'), optional($.override_modifier), optional('readonly')),
-          seq(optional('abstract'), optional('readonly')),
+          seq(optional('static'), optional($.override_modifier), optional(choice('readonly', 'accessor'))),
+          seq(optional('abstract'), optional($.override_modifier), optional(choice('readonly', 'accessor'))),
           seq(optional('readonly'), optional('abstract')),
-          optional('accessor'),
         ),
         field('name', $._property_name),
         optional(choice('?', '!')),
@@ -291,13 +291,57 @@ module.exports = function defineGrammar(dialect) {
         ),
       ),
 
+      // A `&` that does not start a character reference (e.g. `"E&xit"`) is plain text.
+      _jsx_string: $ => choice(
+        seq(
+          '"',
+          repeat(choice(
+            alias($.unescaped_double_jsx_string_fragment, $.string_fragment),
+            $.html_character_reference,
+            alias(token.immediate('&'), $.string_fragment),
+          )),
+          '"',
+        ),
+        seq(
+          '\'',
+          repeat(choice(
+            alias($.unescaped_single_jsx_string_fragment, $.string_fragment),
+            $.html_character_reference,
+            alias(token.immediate('&'), $.string_fragment),
+          )),
+          '\'',
+        ),
+      ),
+
+      // `abstract` is a modifier, but it is also a valid property name:
+      // `{ abstract: number }`, `interface I { abstract(): void }`.
+      _property_name: ($, previous) => choice(
+        previous,
+        alias('abstract', $.property_identifier),
+      ),
+
+      // Tagged templates may contain escapes that are invalid elsewhere, such as
+      // `\u` or `\x` without hex digits: String.raw`C:\src\unregistered`.
+      template_string: $ => seq(
+        '`',
+        repeat(choice(
+          alias($._template_chars, $.string_fragment),
+          $.escape_sequence,
+          alias(token.immediate(seq('\\', /[xu]/)), $.escape_sequence),
+          $.template_substitution,
+        )),
+        '`',
+      ),
+
       import_attribute: $ => seq(choice('with', 'assert'), $.object),
 
       import_clause: $ => choice(
         $.namespace_import,
         $.named_imports,
         seq(
-          $._import_identifier,
+          // `defer` is only a keyword when followed by a namespace import, so
+          // it remains usable as a default import name.
+          choice($._import_identifier, alias('defer', $.identifier)),
           optional(seq(
             ',',
             choice(
@@ -310,23 +354,55 @@ module.exports = function defineGrammar(dialect) {
 
       import_statement: $ => seq(
         'import',
-        optional(choice('type', 'typeof')),
         choice(
-          seq($.import_clause, $._from_clause),
-          $.import_require_clause,
-          field('source', $.string),
+          seq(
+            optional(choice('type', 'typeof')),
+            choice(
+              seq($.import_clause, $._from_clause),
+              $.import_require_clause,
+              field('source', $.string),
+            ),
+          ),
+          // Deferred module evaluation: `import defer * as ns from "mod"`
+          seq('defer', $.namespace_import, $._from_clause),
         ),
         optional($.import_attribute),
         $._semicolon,
       ),
 
-      export_statement: ($, previous) => choice(
-        previous,
+      export_statement: $ => choice(
+        seq(
+          'export',
+          choice(
+            seq('*', $._from_clause, optional($.import_attribute)),
+            seq($.namespace_export, $._from_clause, optional($.import_attribute)),
+            seq($.export_clause, $._from_clause, optional($.import_attribute)),
+            $.export_clause,
+          ),
+          $._semicolon,
+        ),
+        seq(
+          repeat(field('decorator', $.decorator)),
+          'export',
+          choice(
+            field('declaration', $.declaration),
+            seq(
+              'default',
+              choice(
+                field('declaration', $.declaration),
+                seq(
+                  field('value', $.expression),
+                  $._semicolon,
+                ),
+              ),
+            ),
+          ),
+        ),
         seq(
           'export',
           'type',
           $.export_clause,
-          optional($._from_clause),
+          optional(seq($._from_clause, optional($.import_attribute))),
           $._semicolon,
         ),
         seq('export', '=', $.expression, $._semicolon),
@@ -509,7 +585,7 @@ module.exports = function defineGrammar(dialect) {
       ),
 
       import_require_clause: $ => seq(
-        $.identifier,
+        choice($.identifier, alias('defer', $.identifier)),
         '=',
         'require',
         '(',
@@ -589,7 +665,7 @@ module.exports = function defineGrammar(dialect) {
 
       import_alias: $ => seq(
         'import',
-        $.identifier,
+        choice($.identifier, alias('defer', $.identifier)),
         '=',
         choice($.identifier, $.nested_identifier),
         $._semicolon,
@@ -731,13 +807,14 @@ module.exports = function defineGrammar(dialect) {
         $.infer_type,
       ),
 
+      // Labels may be reserved words: `[symbol: string, new?: number]`
       tuple_parameter: $ => seq(
-        field('name', choice($.identifier, $.rest_pattern)),
+        field('name', choice($.identifier, alias($._reserved_identifier, $.identifier), $.rest_pattern)),
         field('type', $.type_annotation),
       ),
 
       optional_tuple_parameter: $ => seq(
-        field('name', $.identifier),
+        field('name', choice($.identifier, alias($._reserved_identifier, $.identifier))),
         '?',
         field('type', $.type_annotation),
       ),
@@ -823,6 +900,8 @@ module.exports = function defineGrammar(dialect) {
         field('name', choice(
           $._type_identifier,
           $.nested_type_identifier,
+          // `import('x').T<U>`
+          alias($._type_query_member_expression_in_type_annotation, $.member_expression),
         )),
         field('type_arguments', $.type_arguments),
       )),
@@ -948,7 +1027,8 @@ module.exports = function defineGrammar(dialect) {
         'boolean',
         'string',
         'symbol',
-        alias(seq('unique', 'symbol'), 'unique symbol'),
+        // One token, so that a lone `unique` stays an identifier (`i < unique.length`)
+        alias(token(seq('unique', /\s+/, 'symbol')), 'unique symbol'),
         'void',
         'unknown',
         'string',
@@ -1097,6 +1177,7 @@ module.exports = function defineGrammar(dialect) {
         'object',
         'new',
         'readonly',
+        'accessor',
         previous,
       ),
     },
