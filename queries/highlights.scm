@@ -18,6 +18,7 @@
 ; Keywords
 
 [ "abstract"
+  "defer"
   "declare"
   "enum"
   "export"

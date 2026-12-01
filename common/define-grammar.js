@@ -294,7 +294,9 @@ module.exports = function defineGrammar(dialect) {
         $.namespace_import,
         $.named_imports,
         seq(
-          $._import_identifier,
+          // `defer` is only a keyword when followed by a namespace import, so
+          // it remains usable as a default import name.
+          choice($._import_identifier, alias('defer', $.identifier)),
           optional(seq(
             ',',
             choice(
@@ -307,23 +309,55 @@ module.exports = function defineGrammar(dialect) {
 
       import_statement: $ => seq(
         'import',
-        optional(choice('type', 'typeof')),
         choice(
-          seq($.import_clause, $._from_clause),
-          $.import_require_clause,
-          field('source', $.string),
+          seq(
+            optional(choice('type', 'typeof')),
+            choice(
+              seq($.import_clause, $._from_clause),
+              $.import_require_clause,
+              field('source', $.string),
+            ),
+          ),
+          // Deferred module evaluation: `import defer * as ns from "mod"`
+          seq('defer', $.namespace_import, $._from_clause),
         ),
         optional($.import_attribute),
         $._semicolon,
       ),
 
-      export_statement: ($, previous) => choice(
-        previous,
+      export_statement: $ => choice(
+        seq(
+          'export',
+          choice(
+            seq('*', $._from_clause, optional($.import_attribute)),
+            seq($.namespace_export, $._from_clause, optional($.import_attribute)),
+            seq($.export_clause, $._from_clause, optional($.import_attribute)),
+            $.export_clause,
+          ),
+          $._semicolon,
+        ),
+        seq(
+          repeat(field('decorator', $.decorator)),
+          'export',
+          choice(
+            field('declaration', $.declaration),
+            seq(
+              'default',
+              choice(
+                field('declaration', $.declaration),
+                seq(
+                  field('value', $.expression),
+                  $._semicolon,
+                ),
+              ),
+            ),
+          ),
+        ),
         seq(
           'export',
           'type',
           $.export_clause,
-          optional($._from_clause),
+          optional(seq($._from_clause, optional($.import_attribute))),
           $._semicolon,
         ),
         seq('export', '=', $.expression, $._semicolon),
