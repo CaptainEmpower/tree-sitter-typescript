@@ -2214,3 +2214,73 @@ import something from 'foo.css' assert { type: 'css' }
           (property_identifier)
           (string
             (string_fragment)))))))
+
+==================================
+Import types in arrays, keyof and type arguments
+==================================
+
+type A = import("m").T[];
+let b: import("m").T[] = [];
+type K = keyof import("m").T;
+g<typeof import("m")>();
+g<import("m").T>();
+
+---
+
+(program
+  (type_alias_declaration
+    (type_identifier)
+    (array_type
+      (member_expression
+        (call_expression
+          (import)
+          (arguments
+            (string
+              (string_fragment))))
+        (property_identifier))))
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (type_annotation
+        (array_type
+          (member_expression
+            (call_expression
+              (import)
+              (arguments
+                (string
+                  (string_fragment))))
+            (property_identifier))))
+      (array)))
+  (type_alias_declaration
+    (type_identifier)
+    (index_type_query
+      (member_expression
+        (call_expression
+          (import)
+          (arguments
+            (string
+              (string_fragment))))
+        (property_identifier))))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (type_arguments
+        (type_query
+          (call_expression
+            (import)
+            (arguments
+              (string
+                (string_fragment))))))
+      (arguments)))
+  (expression_statement
+    (call_expression
+      (identifier)
+      (type_arguments
+        (member_expression
+          (call_expression
+            (import)
+            (arguments
+              (string
+                (string_fragment))))
+          (property_identifier)))
+      (arguments))))
