@@ -101,6 +101,7 @@ module.exports = function defineGrammar(dialect) {
       [$.pattern, $.primary_type],
 
       [$.optional_tuple_parameter, $.primary_type],
+      [$.optional_tuple_parameter, $.predefined_type],
       [$.rest_pattern, $.primary_type, $.primary_expression],
 
       [$.object, $.object_type],
@@ -317,6 +318,19 @@ module.exports = function defineGrammar(dialect) {
       _property_name: ($, previous) => choice(
         previous,
         alias('abstract', $.property_identifier),
+      ),
+
+      // Tagged templates may contain escapes that are invalid elsewhere, such as
+      // `\u` or `\x` without hex digits: String.raw`C:\src\unregistered`.
+      template_string: $ => seq(
+        '`',
+        repeat(choice(
+          alias($._template_chars, $.string_fragment),
+          $.escape_sequence,
+          alias(token.immediate(seq('\\', /[xu]/)), $.escape_sequence),
+          $.template_substitution,
+        )),
+        '`',
       ),
 
       import_attribute: $ => seq(choice('with', 'assert'), $.object),
@@ -793,13 +807,14 @@ module.exports = function defineGrammar(dialect) {
         $.infer_type,
       ),
 
+      // Labels may be reserved words: `[symbol: string, new?: number]`
       tuple_parameter: $ => seq(
-        field('name', choice($.identifier, $.rest_pattern)),
+        field('name', choice($.identifier, alias($._reserved_identifier, $.identifier), $.rest_pattern)),
         field('type', $.type_annotation),
       ),
 
       optional_tuple_parameter: $ => seq(
-        field('name', $.identifier),
+        field('name', choice($.identifier, alias($._reserved_identifier, $.identifier))),
         '?',
         field('type', $.type_annotation),
       ),
@@ -1012,7 +1027,8 @@ module.exports = function defineGrammar(dialect) {
         'boolean',
         'string',
         'symbol',
-        alias(seq('unique', 'symbol'), 'unique symbol'),
+        // One token, so that a lone `unique` stays an identifier (`i < unique.length`)
+        alias(token(seq('unique', /\s+/, 'symbol')), 'unique symbol'),
         'void',
         'unknown',
         'string',

@@ -2346,3 +2346,28 @@ type D = keyof import('x').T;
             (string
               (string_fragment))))
         (property_identifier)))))
+
+==================================
+Tuple labels that are reserved words
+==================================
+
+type T = [spoken: string, symbol: string, new?: number];
+
+---
+
+(program
+  (type_alias_declaration
+    (type_identifier)
+    (tuple_type
+      (required_parameter
+        (identifier)
+        (type_annotation
+          (predefined_type)))
+      (required_parameter
+        (identifier)
+        (type_annotation
+          (predefined_type)))
+      (optional_parameter
+        (identifier)
+        (type_annotation
+          (predefined_type))))))
