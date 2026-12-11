@@ -1,0 +1,132 @@
+name: Release
+
+# Publishes this repository's crates to Artify tenant `captain` on
+# cargo.artify.monster, so dependents take them as exact registry versions
+# rather than as git pins.
+#
+# - **It publishes a named revision, unchanged.** `rev` must be a full SHA and
+#   an ancestor of `master`; the job checks it out and runs `cargo publish`
+#   without `--allow-dirty`.
+# - **A version already on the registry is skipped, never overwritten.**
+# - **Dry run is the default**: package and verify every crate, publish nothing.
+#   A pull request touching a manifest, the lockfile or this file runs the same
+#   dry run on its head.
+# - **No stored registry secret.** The job trades its GitHub OIDC identity for
+#   a short-lived token; the tenant's binding for this repository grants write
+#   only to this workflow on `master`.
+#
+# `CRATES` is in dependency order.
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: Commit to publish (full 40-char SHA, an ancestor of master)
+        required: true
+        type: string
+      dry_run:
+        description: Package and verify, publish nothing
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/release.yml"
+      - ".github/actions/artify-auth/**"
+
+permissions:
+  contents: read
+  id-token: write
+
+# Never cancel an upload in flight: a cancelled publish is a version that may
+# or may not exist on the registry.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || inputs.rev }}
+  cancel-in-progress: false
+
+jobs:
+  publish-crates:
+    name: cargo publish (${{ (github.event_name == 'workflow_dispatch' && !inputs.dry_run) && 'publish' || 'dry run' }})
+    runs-on: linux-x64-large
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_REGISTRIES_CAPTAIN_INDEX: sparse+https://cargo.artify.monster/t/captain/
+      CARGO_REGISTRIES_CAPTAIN_CREDENTIAL_PROVIDER: cargo:token
+      CRATES: "tree-sitter-typescript"
+      IS_DRY_RUN: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify commit is an ancestor of master
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          INPUT_REV: ${{ inputs.rev }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "::error::dispatch from master, not $GITHUB_REF"; exit 1
+          fi
+          if ! printf '%s' "$INPUT_REV" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::rev must be a full 40-character SHA, got '$INPUT_REV'"; exit 1
+          fi
+          if ! git merge-base --is-ancestor "$INPUT_REV" origin/master; then
+            echo "::error::$INPUT_REV is not an ancestor of master"; exit 1
+          fi
+          git checkout --quiet --detach "$INPUT_REV"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Mint read token for index checks and packaging
+        uses: ./.github/actions/artify-auth
+        with:
+          registry: cargo
+          access: read
+      - name: Skip versions the registry already has
+        run: |
+          set -euo pipefail
+          meta="$(cargo metadata --format-version 1 --no-deps)"
+          pending=""
+          for crate in $CRATES; do
+            version="$(printf '%s' "$meta" | jq -er --arg c "$crate" '.packages[] | select(.name == $c) | .version')"
+            case ${#crate} in
+              1) path="1/$crate" ;;
+              2) path="2/$crate" ;;
+              3) path="3/${crate:0:1}/$crate" ;;
+              *) path="${crate:0:2}/${crate:2:2}/$crate" ;;
+            esac
+            if curl -sS --fail -H "Authorization: $CARGO_REGISTRIES_CAPTAIN_TOKEN" \
+                "https://cargo.artify.monster/t/captain/$path" 2>/dev/null \
+                | jq -e --arg v "$version" 'select(.vers == $v)' >/dev/null 2>&1; then
+              echo "$crate $version is already published; skipping"
+            else
+              echo "$crate $version to publish"
+              pending="$pending -p $crate"
+            fi
+          done
+          echo "PENDING=$pending" >> "$GITHUB_ENV"
+      - name: Dry-run package and verify
+        if: ${{ env.PENDING != '' && env.IS_DRY_RUN == 'true' }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          cargo publish --registry captain --locked --dry-run $PENDING
+      - name: Mint write token (step output only)
+        id: write-token
+        if: ${{ env.PENDING != '' && env.IS_DRY_RUN != 'true' }}
+        uses: ./.github/actions/artify-auth
+        with:
+          registry: cargo
+          access: write
+          ttl-seconds: "1800"
+      - name: Publish to captain registry
+        if: ${{ env.PENDING != '' && env.IS_DRY_RUN != 'true' }}
+        env:
+          CARGO_REGISTRIES_CAPTAIN_TOKEN: ${{ steps.write-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          cargo publish --registry captain --locked $PENDING
+      - name: Report
+        run: echo "crates=[$CRATES] pending=[${PENDING:-}] dry_run=$IS_DRY_RUN"
