@@ -47,7 +47,9 @@ concurrency:
 jobs:
   publish-crates:
     name: cargo publish (${{ (github.event_name == 'workflow_dispatch' && !inputs.dry_run) && 'publish' || 'dry run' }})
-    runs-on: linux-x64-large
+    # Public repository: the self-hosted fleet does not serve it, so the job
+    # runs on a GitHub-hosted runner like this repo's own CI.
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
